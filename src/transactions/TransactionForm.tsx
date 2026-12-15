@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import AccountPicker from '../accounts/AccountPicker'
 import { categoryColorStyle } from '../categories/color'
@@ -68,6 +68,8 @@ export default function TransactionForm(props: TransactionFormProps) {
   const [addedCategories, setAddedCategories] = useState<Category[]>([])
   const [addedSubcategories, setAddedSubcategories] = useState<Subcategory[]>([])
   const [creating, setCreating] = useState<'category' | 'subcategory' | null>(null)
+  const [showSubcategoryHint, setShowSubcategoryHint] = useState(false)
+  const categorySelect = useRef<HTMLSelectElement>(null)
   const [type, setType] = useState<CategoryType>(details?.type ?? 'expense')
   const [status, setStatus] = useState(recurring ? 'planned' : props.initialStatus)
   const [currency, setCurrency] = useState<Currency>(details?.currency ?? 'UAH')
@@ -108,7 +110,10 @@ export default function TransactionForm(props: TransactionFormProps) {
     category.is_hidden && category.type === type && category.id === categoryId && category.id === details?.category_id,
   )
   const selectedCategory = keptCategory ?? availableCategories.find(({ id }) => id === categoryId)
-  const canCreate = categoryClient && !confirming && !props.offline
+  const canManageCategories = !!categoryClient && !confirming
+  const canCreate = canManageCategories && !props.offline
+  const subcategoryHint = props.offline ? 'Для створення підкатегорії потрібен інтернет.'
+    : !selectedCategory || selectedCategory.is_hidden ? `Спочатку вибери або додай активну категорію ${type === 'income' ? 'доходу' : 'витрати'}.` : ''
   const validAccount = Boolean(keptAccount) || activeAccounts.some(({ id }) => id === accountId)
   const validCategory = Boolean(selectedCategory)
   const amount = parseHryvnias(amountInput)
@@ -194,6 +199,7 @@ export default function TransactionForm(props: TransactionFormProps) {
             setType(event.target.value === 'income' ? 'income' : 'expense')
             setCategoryId('')
             setSubcategoryId(defaultSubcategoryId)
+            setShowSubcategoryHint(false)
           }}>
             <option value="expense">Витрата</option>
             <option value="income">Дохід</option>
@@ -277,9 +283,10 @@ export default function TransactionForm(props: TransactionFormProps) {
           </Field>
         )}
         <Field id="transaction-category" label="Категорія">
-          <select id="transaction-category" className={fieldClass} style={categoryColorStyle(selectedCategory?.color)} value={categoryId} disabled={confirming} onChange={(event) => {
+          <select ref={categorySelect} id="transaction-category" className={fieldClass} style={categoryColorStyle(selectedCategory?.color)} value={categoryId} disabled={confirming} onChange={(event) => {
             setCategoryId(event.target.value)
             setSubcategoryId(defaultSubcategoryId)
+            setShowSubcategoryHint(false)
           }} required>
             <option value="" disabled>Оберіть категорію</option>
             {keptCategory && <option value={keptCategory.id} disabled>{keptCategory.name} (приховано)</option>}
@@ -292,8 +299,24 @@ export default function TransactionForm(props: TransactionFormProps) {
         <Field id="transaction-subcategory" label="Підкатегорія">
           <SubcategorySelect id="transaction-subcategory" className={fieldClass} categoryId={categoryId} subcategories={subcategories}
             value={subcategoryId} onChange={setSubcategoryId} disabled={confirming || !categoryId} />
-          {canCreate && selectedCategory && !selectedCategory.is_hidden && (
-            <button type="button" className={createButtonClass} onClick={() => setCreating('subcategory')}>Додати підкатегорію</button>
+          {canManageCategories && (
+            <>
+              <button type="button" className={`${createButtonClass} aria-disabled:text-zinc-400`}
+                aria-disabled={!!subcategoryHint} aria-describedby={subcategoryHint ? 'transaction-subcategory-hint' : undefined}
+                onClick={() => {
+                  if (subcategoryHint) {
+                    setShowSubcategoryHint(true)
+                    if (!props.offline) categorySelect.current?.focus()
+                  } else setCreating('subcategory')
+                }}>
+                Додати підкатегорію
+              </button>
+              {subcategoryHint && (
+                <p id="transaction-subcategory-hint" role="status" hidden={!showSubcategoryHint} className="text-xs font-normal text-zinc-400">
+                  {subcategoryHint}
+                </p>
+              )}
+            </>
           )}
         </Field>
         <Field id="transaction-comment" label="Коментар (необов’язково)" wide>

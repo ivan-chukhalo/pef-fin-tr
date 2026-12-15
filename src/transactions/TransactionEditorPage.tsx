@@ -44,9 +44,10 @@ function TransactionEditor({ client, snapshot, transactionOverlay, pendingTransf
   if (data && original === undefined) setOriginal(data.transaction)
   if (snapshot && !openedOffline) setOpenedOffline(true)
   const currentChange = transactionOverlay?.changes.find(({ id }) => id === transactionId)
+  const syncing = !!currentChange?.attempted
 
   async function handleSave(fields: TransactionFields) {
-    if (saving.current) return
+    if (saving.current || syncing || currentChange?.conflict) return
 
     saving.current = true
     setIsSaving(true)
@@ -106,7 +107,7 @@ function TransactionEditor({ client, snapshot, transactionOverlay, pendingTransf
     ) : <p role="status" className="mt-6 text-sm text-zinc-400">Завантажуємо форму…</p>
   }
 
-  if (currentChange && (currentChange.conflict || currentChange.attempted || isTransactionConfirmation(currentChange))) {
+  if (currentChange && (currentChange.conflict || (confirming && (syncing || isTransactionConfirmation(currentChange))))) {
     return <p role="status" className="mt-6 text-sm text-zinc-400">{currentChange.conflict ? 'Вибери версію транзакції в історії.' : 'Зачекай на завершення синхронізації попередньої зміни.'}</p>
   }
 
@@ -120,8 +121,13 @@ function TransactionEditor({ client, snapshot, transactionOverlay, pendingTransf
   }
 
   const status = confirming ? 'confirmed' : (original ?? data.transaction)?.status ?? initialStatus
-  return <TransactionForm {...data} transaction={original ?? data.transaction} initialStatus={status} confirming={confirming} offline={!!snapshot}
-    categoryClient={client} lastServerDate={lastServerDate} isSaving={isSaving} saveError={saveError} onSave={handleSave} />
+  return (
+    <>
+      {syncing && <p role="status" className="mt-6 text-sm text-zinc-400">Зачекай на завершення синхронізації попередньої зміни.</p>}
+      <TransactionForm {...data} transaction={original ?? data.transaction} initialStatus={status} confirming={confirming} offline={!!snapshot}
+        categoryClient={client} lastServerDate={lastServerDate} isSaving={isSaving || syncing} saveError={saveError} onSave={handleSave} />
+    </>
+  )
 }
 
 export default function TransactionEditorPage({ confirming = false, ...props }: OfflinePageProps & { confirming?: boolean; queueTransaction?: QueueTransaction; queueTransactionChange?: QueueTransactionChange }) {

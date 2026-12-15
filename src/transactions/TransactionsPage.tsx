@@ -19,12 +19,13 @@ const selectClass = 'w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-95
 const buttonClass = 'inline-flex min-h-11 items-center rounded-xl border border-zinc-700 px-3 text-sm font-medium text-zinc-100 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:opacity-50'
 const usdFormatter = new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'USD' })
 
-function TransactionRow({ transaction, accountName, category, subcategoryName, canChange, confirming, isDeleting, onConfirm, onCancel, onDelete }: {
+function TransactionRow({ transaction, accountName, category, subcategoryName, canEdit, canDelete, confirming, isDeleting, onConfirm, onCancel, onDelete }: {
   transaction: Transaction
   accountName: string
   category: Category | undefined
   subcategoryName: string
-  canChange: boolean
+  canEdit: boolean
+  canDelete: boolean
   confirming: boolean
   isDeleting: boolean
   onConfirm: () => void
@@ -62,7 +63,7 @@ function TransactionRow({ transaction, accountName, category, subcategoryName, c
         </div>
       </div>
 
-      {canChange && (confirming ? (
+      {canDelete && confirming ? (
         <div className="mt-4 space-y-2 rounded-xl border border-rose-900/70 bg-rose-950/20 p-3">
           <p className="text-sm text-rose-100">Видалити цю транзакцію?</p>
           <div className="flex flex-wrap gap-2">
@@ -72,12 +73,12 @@ function TransactionRow({ transaction, accountName, category, subcategoryName, c
             <button type="button" disabled={isDeleting} className={buttonClass} onClick={onCancel}>Скасувати</button>
           </div>
         </div>
-      ) : (
+      ) : (canEdit || canDelete) && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link to={`/transactions/${transaction.id}/edit`} className={buttonClass}>Редагувати</Link>
-          <button type="button" disabled={isDeleting} className={buttonClass} onClick={onConfirm}>Видалити</button>
+          {canEdit && <Link to={`/transactions/${transaction.id}/edit`} className={buttonClass}>Редагувати</Link>}
+          {canDelete && <button type="button" disabled={isDeleting} className={buttonClass} onClick={onConfirm}>Видалити</button>}
         </div>
-      ))}
+      )}
     </li>
   )
 }
@@ -207,15 +208,17 @@ export default function TransactionsPage({ client, snapshot, transactionOverlay,
         subcategories={subcategories} onResolve={resolveTransactionChange} />
       {filtered.length ? (
         <ul aria-label="Список транзакцій" className="grid gap-3">
-          {filtered.map((transaction) => (
-            <TransactionRow
+          {filtered.map((transaction) => {
+            const change = changes.get(transaction.id)
+            const canEdit = !change?.attempted && !change?.conflict
+            return <TransactionRow
               key={transaction.id}
               transaction={transaction}
               accountName={accounts.get(transaction.account_id)?.name ?? 'Рахунок'}
               category={categories.get(transaction.category_id)}
               subcategoryName={getSubcategoryName(transaction.subcategory_id, subcategories)}
-              canChange={!changes.get(transaction.id)?.attempted && !changes.get(transaction.id)?.conflict
-                && changes.get(transaction.id)?.original.status !== 'planned'}
+              canEdit={canEdit}
+              canDelete={canEdit && change?.original.status !== 'planned'}
               confirming={confirmingId === transaction.id}
               isDeleting={isDeleting}
               onConfirm={() => {
@@ -228,7 +231,7 @@ export default function TransactionsPage({ client, snapshot, transactionOverlay,
               }}
               onDelete={() => void handleDelete(transaction)}
             />
-          ))}
+          })}
         </ul>
       ) : (
         <p className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-sm text-zinc-400">

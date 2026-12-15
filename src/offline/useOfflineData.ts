@@ -330,7 +330,9 @@ export function useOfflineData(client: SupabaseClient | null) {
       if (getRememberedUserId() !== userId) throw new Error('Session changed')
       const draft = current.queue.find(({ id }) => id === original.id)
       const prior = current.changes.find(({ id }) => id === original.id)
-      if (prior && (prior.attempted || prior.conflict || isTransactionConfirmation(prior))) throw new Error('A change is already syncing')
+      if (prior && (prior.attempted || prior.conflict || (!fields && isTransactionConfirmation(prior)))) {
+        throw new Error('A change is already syncing')
+      }
       if (draft?.attempted === false && draft.delivery !== 'sent' && !prior) {
         if (!sameTransactionFields(draft.fields, original)) throw new Error('The local transaction changed')
         if (!confirming) {
@@ -339,13 +341,17 @@ export function useOfflineData(client: SupabaseClient | null) {
         }
       }
       if (prior && (!prior.next || !sameTransactionFields(prior.next, original))) throw new Error('The local transaction changed')
+      // An open editor may still hold the local copy after its confirmation was acknowledged.
+      const acknowledged = !prior && !draft && original.syncState
+        ? current.snapshot?.transactions.find((row) => row.id === original.id && sameTransactionFields(row, original))
+        : undefined
       const entry: QueuedChange = {
         id: original.id,
         operationId: crypto.randomUUID(),
         original: prior?.original ?? original,
-        base: prior ? prior.base : draft ? pendingTransaction(draft) : original,
+        base: prior ? prior.base : draft ? pendingTransaction(draft) : acknowledged ?? original,
         next: fields ? { ...original, ...fields, amount_uah_kop: amountUah!.toString() } : null,
-        previousPlan: confirming ? prior?.next ?? undefined : undefined,
+        previousPlan: confirming ? prior?.next ?? undefined : prior?.previousPlan,
         attempted: false,
       }
       return { ...current, changes: [...current.changes.filter(({ id }) => id !== original.id), entry] }

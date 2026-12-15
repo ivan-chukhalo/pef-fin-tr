@@ -78,7 +78,7 @@ export default function TransactionConflicts({ changes, accounts, categories, su
       {!!failedDeletions && <p role="status" className="text-sm text-amber-200">Видалення не синхронізовано · {failedDeletions}</p>}
       {rejectedConfirmations.map(({ operationId, next }) => (
         <article key={operationId} className="space-y-3 rounded-2xl border border-amber-300/30 bg-zinc-900 p-4">
-          <p className="text-sm text-amber-200">Сервер відхилив підтвердження. Поверни операцію до запланованих, щоб підтвердити її з коректними даними.</p>
+          <p className="text-sm text-amber-200">Сервер відхилив підтвердження. Виправ дані в історії або поверни операцію до запланованих.</p>
           <TransactionVersion title="Моє підтвердження" transaction={next}
             accounts={accounts} categories={categories} subcategories={subcategories} />
           <button type="button" className={actionClass} disabled={resolving} onClick={() => void choose(operationId, false)}>Повернути до запланованих</button>
